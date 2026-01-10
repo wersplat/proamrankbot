@@ -4,14 +4,14 @@ const { createProfileEmbed } = require('./link_profile');
 
 module.exports = {
   data: new SlashCommandBuilder()
-    .setName('profile')
+    .setName('myprofile')
     .setDescription('Show your linked Pro-Am profile'),
 
   async execute(interaction) {
     const { data: player } = await supabase
       .from('players')
-      .select('id, gamertag, alternate_gamertag, discord_id_no, discord_id, player_rank_score, player_rp, position, currentTeamName, current_team_name')
-      .eq('discord_id_no', interaction.user.id)
+      .select('id, gamertag, alternate_gamertag, discord_id, player_rank_score, player_rp, position, currentTeamName, current_team_name')
+      .eq('discord_id', interaction.user.id)
       .maybeSingle();
 
     if (!player) {

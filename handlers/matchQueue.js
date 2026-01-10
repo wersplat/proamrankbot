@@ -110,7 +110,7 @@ const MatchQueueComponents = {
     const { data: player } = await supabase
       .from('players')
       .select('id, player_rank_score')
-      .eq('discord_id_no', interaction.user.id)
+      .eq('discord_id', interaction.user.id)
       .maybeSingle();
 
     if (!player) {

@@ -62,7 +62,7 @@ async function handleModalSubmit(interaction) {
   // First try exact match on gamertag
   let { data: player, error } = await supabase
     .from('players')
-    .select('id, gamertag, alternate_gamertag, discord_id_no, player_rank_score, player_rp, rp')
+    .select('id, gamertag, alternate_gamertag, discord_id, player_rank_score, player_rp, rp')
     .eq('gamertag', searchTag)
     .maybeSingle();
 
@@ -70,7 +70,7 @@ async function handleModalSubmit(interaction) {
   if (!player && !error) {
     const { data: altPlayer, error: altError } = await supabase
       .from('players')
-      .select('id, gamertag, alternate_gamertag, discord_id_no, player_rank_score, player_rp, rp')
+      .select('id, gamertag, alternate_gamertag, discord_id, player_rank_score, player_rp, rp')
       .eq('alternate_gamertag', searchTag)
       .maybeSingle();
     
@@ -114,23 +114,21 @@ async function handleModalSubmit(interaction) {
     return;
   }
 
-  if (player.discord_id_no && player.discord_id_no !== interaction.user.id) {
-    console.log(`Link conflict: Player ${player.gamertag} is linked to ${player.discord_id_no}, user tried to link with ${interaction.user.id}`);
+  if (player.discord_id && player.discord_id !== interaction.user.id) {
+    console.log(`Link conflict: Player ${player.gamertag} is linked to ${player.discord_id}, user tried to link with ${interaction.user.id}`);
     await interaction.reply({
-      content: `❌ This profile is already linked to another Discord account.\n\n**Currently linked to:** ${player.discord_id_no}\n**Your Discord ID:** ${interaction.user.id}\n\nIf this is your account, contact an admin to unlink it.`,
+      content: `❌ This profile is already linked to another Discord account.\n\n**Currently linked to:** ${player.discord_id}\n**Your Discord ID:** ${interaction.user.id}\n\nIf this is your account, contact an admin to unlink it.`,
       ephemeral: true
     });
     return;
   }
 
-  const discordHandle = interaction.user.username || interaction.user.globalName || interaction.user.tag;
-  
   // Use service client for update operations
+  // Store Discord user ID in discord_id column
   const { error: updateError } = await supabaseService
     .from('players')
     .update({ 
-      discord_id_no: interaction.user.id,
-      discord_id: discordHandle
+      discord_id: interaction.user.id
     })
     .eq('id', player.id);
 

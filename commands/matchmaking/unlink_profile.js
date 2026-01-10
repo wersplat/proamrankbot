@@ -17,7 +17,7 @@ module.exports = {
     
     const { data: player } = await supabaseService
       .from('players')
-      .select('id, gamertag, discord_id_no')
+      .select('id, gamertag, discord_id')
       .or(`gamertag.eq.${gamertag},alternate_gamertag.eq.${gamertag}`)
       .maybeSingle();
 
@@ -32,7 +32,6 @@ module.exports = {
     const { error } = await supabaseService
       .from('players')
       .update({ 
-        discord_id_no: null,
         discord_id: null
       })
       .eq('id', player.id);
@@ -47,7 +46,7 @@ module.exports = {
     }
 
     await interaction.reply({
-      content: `✅ Successfully unlinked profile for **${player.gamertag}**.\n\n**Previous Discord ID:** ${player.discord_id_no || 'None'}`,
+      content: `✅ Successfully unlinked profile for **${player.gamertag}**.\n\n**Previous Discord ID:** ${player.discord_id || 'None'}`,
       ephemeral: true
     });
   }

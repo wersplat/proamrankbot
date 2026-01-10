@@ -61,7 +61,7 @@ async function resolveLinkedTeam(discordId) {
   const { data: player, error } = await supabase
     .from('players')
     .select('id, current_team_id')
-    .eq('discord_id_no', discordId)
+    .eq('discord_id', discordId)
     .maybeSingle();
 
   if (error) {

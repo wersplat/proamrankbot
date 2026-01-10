@@ -54,22 +54,32 @@ If you add or rename commands, redeploy with the same command. Global registrati
 
 ## Commands
 
-### Player Registration
+### Player Registration & Linking
 - `/register` - Register as a player in the Global Rankings system
-- `/link_account` - Link your existing player account to your Discord user
+- `/link-profile` - Link your Discord account to your Pro-Am Rank player profile (by gamertag)
 
 ### Rankings & Stats
 - `/myrank` - Check your current RP, global rank, and draft tier
 - `/stats [@user]` - View detailed player statistics
-- `/leaderboard [event_id]` - View the leaderboard for a specific event
+- `/playerprofile [@user] [gamertag]` - View comprehensive player profile
+- `/myprofile` - Show your own linked Pro-Am profile
+- `/leaderboard [tournament]` - View the leaderboard for a specific tournament
+- `/top_players [limit]` - View top players globally
+- `/top_teams [limit]` - View top teams globally
 
 ### Event Registration
 - `/join_event` - Join an open event
 - `/pay_event` - Pay for event entry with Stripe
 
+### Team & Season Commands
+- `/teamprofile [team]` - View detailed team profile with roster and stats
+- `/season_player_stats [season]` - View your stats for a specific league season
+- `/season_standings` - View full season standings (modal input)
+- `/season_team_results` - View team standings for a league season (modal input)
+
 ### Admin Tools
 - `/admin update_rp @user [amount]` - Manually adjust a player's RP
-- `/admin award_mvp @user [event_id]` - Award MVP to a player in an event
+- `/admin award_mvp @user [tournament_id]` - Award MVP to a player in a tournament
 - `/admin fetch_roster [team_id]` - Fetch a team's roster
 
 ## Supabase Tables

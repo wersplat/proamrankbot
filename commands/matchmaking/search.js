@@ -17,7 +17,7 @@ module.exports = {
     
     const { data: players } = await supabase
       .from('players')
-      .select('id, gamertag, alternate_gamertag, player_rank_score, player_rp, rp, position, currentTeamName, current_team_name, discord_id_no')
+      .select('id, gamertag, alternate_gamertag, player_rank_score, player_rp, rp, position, currentTeamName, current_team_name, discord_id')
       .or(`gamertag.ilike.%${gamertag}%,alternate_gamertag.ilike.%${gamertag}%`)
       .limit(10);
 
@@ -81,7 +81,7 @@ function createSearchEmbed(results, query) {
       const value = fields.join('\n') || 'No additional info';
       
       embed.addFields({
-        name: `${index + 1}. ${player.gamertag}${player.discord_id_no ? ' ✓' : ''}`,
+        name: `${index + 1}. ${player.gamertag}${player.discord_id ? ' ✓' : ''}`,
         value,
         inline: true
       });
