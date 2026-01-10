@@ -19,7 +19,7 @@ module.exports = {
       .from('players')
       .select(`
         *,
-        teams(name)
+        teams:teams!players_current_team_id_fkey(name)
       `)
       .eq('discord_id', discordId)
       .single();
