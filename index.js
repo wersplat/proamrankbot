@@ -4,13 +4,16 @@ const fs = require('fs');
 const path = require('path');
 
 // Create a new client instance
+const { Partials } = require('discord.js');
 const client = new Client({ 
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
-  ] 
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildVoiceStates
+  ],
+  partials: [Partials.Channel]
 });
 
 // Create a collection for commands
@@ -41,10 +44,19 @@ loadCommandFiles(path.join(__dirname, 'commands'));
 // When the client is ready, run this code (only once)
 client.once(Events.ClientReady, c => {
   console.log(`Ready! Logged in as ${c.user.tag}`);
+  
+  // Set up Discord client for match handlers
+  const MatchDiscordComponents = require('./handlers/matchDiscord');
+  MatchDiscordComponents.setClient(client);
 });
 
-// Handle slash commands
+// Handle all interactions
 client.on(Events.InteractionCreate, async interaction => {
+  // Load event handlers
+  const eventsPath = path.join(__dirname, 'events');
+  const eventFiles = fs.readdirSync(eventsPath).filter(file => file.endsWith('.js'));
+  
+  // Handle slash commands
   if (interaction.isChatInputCommand()) {
     const command = interaction.client.commands.get(interaction.commandName);
 
@@ -63,24 +75,19 @@ client.on(Events.InteractionCreate, async interaction => {
         await interaction.reply({ content: 'There was an error while executing this command!', ephemeral: true });
       }
     }
+    return;
   }
   
-  // Handle select menu interactions
-  else if (interaction.isStringSelectMenu()) {
-    // Load select menu handlers
-    const eventsPath = path.join(__dirname, 'events');
-    const eventFiles = fs.readdirSync(eventsPath).filter(file => file.endsWith('.js'));
+  // Handle button, modal, and select menu interactions via event handlers
+  for (const file of eventFiles) {
+    const filePath = path.join(eventsPath, file);
+    const eventHandler = require(filePath);
     
-    for (const file of eventFiles) {
-      const filePath = path.join(eventsPath, file);
-      const eventHandler = require(filePath);
-      
-      if (eventHandler.name === Events.InteractionCreate) {
-        try {
-          await eventHandler.execute(interaction);
-        } catch (error) {
-          console.error(error);
-        }
+    if (eventHandler.name === Events.InteractionCreate) {
+      try {
+        await eventHandler.execute(interaction);
+      } catch (error) {
+        console.error(`Error in ${file}:`, error);
       }
     }
   }
