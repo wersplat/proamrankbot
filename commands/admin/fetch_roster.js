@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const supabase = require('../../supabase/client');
+const { buildRosterEmbed } = require('../../utils/embedHelpers');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -40,7 +41,7 @@ module.exports = {
       .from('team_rosters')
       .select(`
         *,
-        players(gamertag, position, rp)
+        players(gamertag, position, player_rp)
       `)
       .eq('team_id', teamId);
     
@@ -56,14 +57,8 @@ module.exports = {
       });
     }
     
-    // Build roster message
-    let rosterMessage = `**${team.name} Roster**\n\n`;
-    
-    roster.forEach((entry, index) => {
-      const player = entry.players;
-      rosterMessage += `${index + 1}. ${player.gamertag} (${player.position}) - RP: ${player.rp}\n`;
-    });
-    
-    return interaction.reply({ content: rosterMessage, ephemeral: true });
+    // Build and send embed
+    const embed = buildRosterEmbed(team, roster);
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };

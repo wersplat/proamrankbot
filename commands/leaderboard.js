@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const supabase = require('../supabase/client');
+const { buildLeaderboardEmbed } = require('../utils/embedHelpers');
 
 // Simple fuzzy matching function using Levenshtein distance
 function calculateSimilarity(str1, str2) {
@@ -43,24 +44,24 @@ function calculateSimilarity(str1, str2) {
   return 1 - (distance / maxLen);
 }
 
-// Find best matching event using fuzzy matching
-async function findEventByName(eventName) {
-  const { data: events, error } = await supabase
-    .from('events')
+// Find best matching tournament using fuzzy matching
+async function findTournamentByName(tournamentName) {
+  const { data: tournaments, error } = await supabase
+    .from('tournaments')
     .select('*');
   
   if (error) {
-    return { event: null, error };
+    return { tournament: null, error };
   }
   
-  if (!events || events.length === 0) {
-    return { event: null, error: null };
+  if (!tournaments || tournaments.length === 0) {
+    return { tournament: null, error: null };
   }
   
   // Calculate similarity scores
-  const matches = events.map(event => ({
-    event,
-    similarity: calculateSimilarity(event.name, eventName)
+  const matches = tournaments.map(tournament => ({
+    tournament,
+    similarity: calculateSimilarity(tournament.name, tournamentName)
   }));
   
   // Sort by similarity (highest first)
@@ -68,10 +69,10 @@ async function findEventByName(eventName) {
   
   // Return best match if similarity is above threshold (0.5)
   if (matches[0].similarity >= 0.5) {
-    return { event: matches[0].event, error: null };
+    return { tournament: matches[0].tournament, error: null };
   }
   
-  return { event: null, error: null };
+  return { tournament: null, error: null };
 }
 
 // Get friendly name for a player (Discord display name or username, fallback to gamertag)
@@ -105,94 +106,72 @@ async function getFriendlyName(interaction, discordId, gamertag) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('leaderboard')
-    .setDescription('View the leaderboard for a specific event')
+    .setDescription('View the leaderboard for a specific tournament')
     .addStringOption(option =>
-      option.setName('event')
-        .setDescription('Event name or ID (fuzzy matching supported)')
+      option.setName('tournament')
+        .setDescription('Tournament name or ID (fuzzy matching supported)')
         .setRequired(true)),
 
   async execute(interaction) {
-    const eventInput = interaction.options.getString('event');
-    let event;
+    const tournamentInput = interaction.options.getString('tournament');
+    let tournament;
 
     // Try to parse as ID first (numeric or UUID)
-    const isNumericId = /^\d+$/.test(eventInput);
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventInput);
+    const isNumericId = /^\d+$/.test(tournamentInput);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tournamentInput);
     
     if (isNumericId || isUuid) {
       // Try exact ID match first
-      const { data: eventById, error: eventError } = await supabase
-        .from('events')
+      const { data: tournamentById, error: tournamentError } = await supabase
+        .from('tournaments')
         .select('*')
-        .eq('id', eventInput)
+        .eq('id', tournamentInput)
         .single();
 
-      if (!eventError && eventById) {
-        event = eventById;
+      if (!tournamentError && tournamentById) {
+        tournament = tournamentById;
       }
     }
 
     // If no exact ID match, try fuzzy matching by name
-    if (!event) {
-      const { event: matchedEvent, error: matchError } = await findEventByName(eventInput);
+    if (!tournament) {
+      const { tournament: matchedTournament, error: matchError } = await findTournamentByName(tournamentInput);
       if (matchError) {
-        console.error('Error fetching events for fuzzy matching:', matchError);
-        return interaction.reply({ content: 'Error fetching event data.', ephemeral: true });
+        console.error('Error fetching tournaments for fuzzy matching:', matchError);
+        return interaction.reply({ content: 'Error fetching tournament data.', ephemeral: true });
       }
-      event = matchedEvent;
+      tournament = matchedTournament;
     }
 
-    if (!event) {
+    if (!tournament) {
       return interaction.reply({ 
-        content: `No event found matching "${eventInput}". Try using the exact event name or ID.`, 
+        content: `No tournament found matching "${tournamentInput}". Try using the exact tournament name or ID.`, 
         ephemeral: true 
       });
     }
 
-    // Get event results ordered by score
+    // Get tournament results ordered by placement (team-based)
     const { data: results, error: resultsError } = await supabase
-      .from('event_results')
-      .select(`
-        *,
-        players(gamertag, discord_id)
-      `)
-      .eq('event_id', event.id)
-      .order('score', { ascending: false })
+      .from('tournament_results')
+      .select('*')
+      .eq('tournament_id', tournament.id)
+      .order('final_placement', { ascending: true })
       .limit(10);
 
     if (resultsError) {
-      console.error('Error fetching event results:', resultsError);
-      return interaction.reply({ content: 'Error fetching event results.', ephemeral: true });
+      console.error('Error fetching tournament results:', resultsError);
+      return interaction.reply({ content: 'Error fetching tournament results.', ephemeral: true });
     }
 
     if (results.length === 0) {
       return interaction.reply({ 
-        content: `No results available for ${event.name} yet.`, 
+        content: `No results available for ${tournament.name} yet.`, 
         ephemeral: true 
       });
     }
 
-    // Fetch friendly names for all players
-    const friendlyNames = await Promise.all(
-      results.map(result => 
-        getFriendlyName(
-          interaction, 
-          result.players?.discord_id, 
-          result.players?.gamertag || 'Unknown'
-        )
-      )
-    );
-
-    // Build leaderboard message
-    let leaderboard = `**${event.name} Leaderboard**\n\n`;
-    
-    results.forEach((result, index) => {
-      const position = index + 1;
-      const medal = position === 1 ? '🥇' : position === 2 ? '🥈' : position === 3 ? '🥉' : `${position}.`;
-      const friendlyName = friendlyNames[index];
-      leaderboard += `${medal} ${friendlyName} - ${result.score}\n`;
-    });
-
-    return interaction.reply({ content: leaderboard, ephemeral: true });
+    // Build and send embed
+    const embed = buildLeaderboardEmbed(tournament, results);
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };

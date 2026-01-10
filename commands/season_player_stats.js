@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const supabase = require('../supabase/client');
+const { buildSeasonStatsEmbed } = require('../utils/embedHelpers');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -54,19 +55,9 @@ module.exports = {
       return interaction.reply({ content: 'No stats found for that season.', ephemeral: true });
     }
 
-    const lines = [];
-    lines.push(`**${stats.league_name || 'League'} S${stats.season_number || '?'} (${stats.game_year || 'N/A'})**`);
-    lines.push(`Team: ${stats.season_team_name || 'Free Agent'}`);
-    lines.push(`Games: ${stats.games_played}`);
-    lines.push(`PPG: ${stats.ppg} | APG: ${stats.apg} | RPG: ${stats.rpg} | SPG: ${stats.spg} | BPG: ${stats.bpg}`);
-    lines.push(`FG%: ${stats.fg_pct || 'N/A'} | 3P%: ${stats.three_pt_pct || 'N/A'} | FT%: ${stats.ft_pct || 'N/A'}`);
-    lines.push(`Perf Score: ${stats.avg_performance_score || 'N/A'}`);
-    lines.push(`Ranks — PTS: #${stats.season_points_rank || 'N/A'}, AST: #${stats.season_assists_rank || 'N/A'}, REB: #${stats.season_rebounds_rank || 'N/A'}, PERF: #${stats.season_performance_rank || 'N/A'}`);
-    if (stats.potential_season_award) {
-      lines.push(`Awards: ${stats.potential_season_award}`);
-    }
-
-    return interaction.reply({ content: lines.join('\n'), ephemeral: true });
+    // Build and send embed
+    const embed = buildSeasonStatsEmbed(stats, player.gamertag);
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };
 

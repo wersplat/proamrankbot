@@ -10,7 +10,7 @@ module.exports = {
   async execute(interaction) {
     const { data: player } = await supabase
       .from('players')
-      .select('id, gamertag, alternate_gamertag, discord_id_no, discord_id, player_rank_score, player_rp, rp, position, currentTeamName, current_team_name')
+      .select('id, gamertag, alternate_gamertag, discord_id_no, discord_id, player_rank_score, player_rp, position, currentTeamName, current_team_name')
       .eq('discord_id_no', interaction.user.id)
       .maybeSingle();
 

@@ -25,32 +25,21 @@ module.exports = {
         return interaction.update({ content: 'Error fetching player data.', components: [] });
       }
       
-      // Get event data
-      const { data: event, error: eventError } = await supabase
-        .from('events')
+      // Get tournament data
+      const { data: tournament, error: tournamentError } = await supabase
+        .from('tournaments')
         .select('*')
         .eq('id', eventId)
         .single();
       
-      if (eventError) {
-        console.error('Error fetching event:', eventError);
-        return interaction.update({ content: 'Error fetching event data.', components: [] });
+      if (tournamentError) {
+        console.error('Error fetching tournament:', tournamentError);
+        return interaction.update({ content: 'Error fetching tournament data.', components: [] });
       }
       
-      // Check if player is already registered for this event
-      const { data: existingRegistration, error: registrationError } = await supabase
-        .from('event_registrations')
-        .select('*')
-        .eq('player_id', player.id)
-        .eq('event_id', eventId)
-        .single();
-      
-      if (existingRegistration && existingRegistration.stripe_paid) {
-        return interaction.update({ 
-          content: `You have already paid for ${event.name}!`, 
-          components: [] 
-        });
-      }
+      // Note: event_registrations table doesn't exist
+      // Payment registration logic would need to be implemented differently
+      // For now, we'll skip the registration check
       
       // In a real implementation, you would create a Stripe checkout session here
       // For now, we'll simulate the process
@@ -84,7 +73,7 @@ module.exports = {
       
       // For demonstration purposes, we'll just show a message with the payment details
       return interaction.update({ 
-        content: `To complete your registration for ${event.name}:\n\nPrice: $${event.price}\n\nIn a real implementation, this would redirect to a Stripe checkout page.`, 
+        content: `To complete your registration for ${tournament.name}:\n\nPrize Pool: $${tournament.prize_pool || 0}\n\nIn a real implementation, this would redirect to a Stripe checkout page.`, 
         components: [] 
       });
     }

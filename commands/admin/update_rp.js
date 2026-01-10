@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const supabase = require('../../supabase/client');
+const { buildConfirmationEmbed } = require('../../utils/embedHelpers');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -43,7 +44,7 @@ module.exports = {
     // Update player RP
     const { data, error } = await supabase
       .from('players')
-      .update({ rp: newRp })
+      .update({ player_rp: newRp })
       .eq('id', player.id)
       .select()
       .single();
@@ -53,9 +54,21 @@ module.exports = {
       return interaction.reply({ content: 'Error updating RP. Please try again.', ephemeral: true });
     }
     
-    return interaction.reply({ 
-      content: `Successfully updated ${targetUser.username}'s RP to ${newRp}.`, 
-      ephemeral: true 
-    });
+    const oldRp = player.player_rp || 0;
+    const rpChange = newRp - oldRp;
+    
+    const embed = buildConfirmationEmbed(
+      'RP Updated Successfully',
+      `Successfully updated ${targetUser.username}'s RP.`,
+      [
+        { name: 'Player', value: `${player.gamertag}`, inline: true },
+        { name: 'Previous RP', value: `${oldRp.toLocaleString()}`, inline: true },
+        { name: 'New RP', value: `${newRp.toLocaleString()}`, inline: true },
+        { name: 'Change', value: `${rpChange >= 0 ? '+' : ''}${rpChange.toLocaleString()}`, inline: true }
+      ],
+      0x2ECC71 // Green for success
+    );
+    
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };

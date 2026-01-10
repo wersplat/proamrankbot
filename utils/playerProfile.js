@@ -125,37 +125,34 @@ async function getPlayerProfile({ discordId, gamertag }) {
     .order('valid_from', { ascending: false })
     .limit(3);
 
-  const totalPlayersQuery = supabase
+  // Optimized ranking: Get ordered list and find index
+  const rankingQuery = supabase
     .from('players')
-    .select('*', { count: 'exact', head: true });
-
-  const higherRankedQuery = supabase
-    .from('players')
-    .select('*', { count: 'exact', head: true })
-    .gt('player_rp', rpValue);
+    .select('id, player_rp')
+    .order('player_rp', { ascending: false });
 
   const [
     { data: recentStats, error: statsError },
     { data: awards, error: awardsError },
     { data: videos, error: videosError },
     { data: handles, error: handlesError },
-    { count: totalPlayers, error: totalPlayersError },
-    { count: higherRankedPlayers, error: higherRankedError },
+    { data: allPlayers, error: rankingError },
   ] = await Promise.all([
     statsQuery,
     awardsQuery,
     videosQuery,
     handlesQuery,
-    totalPlayersQuery,
-    higherRankedQuery,
+    rankingQuery,
   ]);
 
-  const rankErrors = [statsError, awardsError, videosError, handlesError, totalPlayersError, higherRankedError].filter(Boolean);
+  const rankErrors = [statsError, awardsError, videosError, handlesError, rankingError].filter(Boolean);
   if (rankErrors.length) {
     return { error: rankErrors[0] };
   }
 
-  const globalRank = (higherRankedPlayers || 0) + 1;
+  const totalPlayers = allPlayers.length;
+  const playerIndex = allPlayers.findIndex(p => p.id === player.id);
+  const globalRank = playerIndex >= 0 ? playerIndex + 1 : totalPlayers;
 
   const averages = averageRecentStats(recentStats || []);
 

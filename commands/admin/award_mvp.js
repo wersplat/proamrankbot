@@ -1,17 +1,18 @@
 const { SlashCommandBuilder } = require('discord.js');
 const supabase = require('../../supabase/client');
+const { buildConfirmationEmbed } = require('../../utils/embedHelpers');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('award_mvp')
-    .setDescription('Admin only: Award MVP to a player in an event')
+    .setDescription('Admin only: Award MVP to a player in a tournament')
     .addUserOption(option =>
       option.setName('user')
         .setDescription('The user to award MVP to')
         .setRequired(true))
     .addStringOption(option =>
-      option.setName('event_id')
-        .setDescription('The ID of the event')
+      option.setName('tournament_id')
+        .setDescription('The ID of the tournament')
         .setRequired(true))
     .setDefaultMemberPermissions(0), // Only administrators can use this command
 
@@ -22,7 +23,7 @@ module.exports = {
     }
     
     const targetUser = interaction.options.getUser('user');
-    const eventId = interaction.options.getString('event_id');
+    const tournamentId = interaction.options.getString('tournament_id');
     
     // Get player data
     const { data: player, error: playerError } = await supabase
@@ -40,45 +41,46 @@ module.exports = {
       return interaction.reply({ content: 'That user is not registered in the system.', ephemeral: true });
     }
     
-    // Check if event exists
-    const { data: event, error: eventError } = await supabase
-      .from('events')
+    // Check if tournament exists
+    const { data: tournament, error: tournamentError } = await supabase
+      .from('tournaments')
       .select('*')
-      .eq('id', eventId)
+      .eq('id', tournamentId)
       .single();
     
-    if (eventError && eventError.code !== 'PGRST116') { // PGRST116 means no rows returned
-      console.error('Error fetching event:', eventError);
-      return interaction.reply({ content: 'Error fetching event data.', ephemeral: true });
+    if (tournamentError && tournamentError.code !== 'PGRST116') { // PGRST116 means no rows returned
+      console.error('Error fetching tournament:', tournamentError);
+      return interaction.reply({ content: 'Error fetching tournament data.', ephemeral: true });
     }
     
-    if (!event) {
-      return interaction.reply({ content: 'No event found with that ID.', ephemeral: true });
+    if (!tournament) {
+      return interaction.reply({ content: 'No tournament found with that ID.', ephemeral: true });
     }
     
-    // Participation checks are disabled (event registrations/draft pool removed)
-    
-    // Check if player already has MVP award for this event
+    // Check if player already has MVP award for this tournament
+    // Using scope_key to link to tournament (scope_key can be tournament_id)
     const { data: existingAward, error: awardError } = await supabase
       .from('player_awards')
       .select('*')
       .eq('player_id', player.id)
-      .eq('event_id', eventId)
-      .eq('award_type', 'MVP')
-      .single();
+      .eq('scope_key', tournamentId)
+      .ilike('title', '%MVP%')
+      .maybeSingle();
     
     if (existingAward) {
-      return interaction.reply({ content: 'This player already has the MVP award for this event.', ephemeral: true });
+      return interaction.reply({ content: 'This player already has an MVP award for this tournament.', ephemeral: true });
     }
     
-    // Award MVP
+    // Award MVP - using scope_key to link to tournament
     const { data, error } = await supabase
       .from('player_awards')
       .insert([
         {
           player_id: player.id,
-          event_id: eventId,
-          award_type: 'MVP'
+          scope_key: tournamentId,
+          title: 'MVP',
+          tier: 'GOLD',
+          awarded_at: new Date().toISOString()
         }
       ]);
     
@@ -88,9 +90,10 @@ module.exports = {
     }
     
     // Increase player RP as reward
+    const currentRp = player.player_rp || 0;
     const { data: updatedPlayer, error: updateError } = await supabase
       .from('players')
-      .update({ rp: player.rp + 50 })
+      .update({ player_rp: currentRp + 50 })
       .eq('id', player.id)
       .select()
       .single();
@@ -100,9 +103,18 @@ module.exports = {
       // Don't fail the command if RP update fails, just log it
     }
     
-    return interaction.reply({ 
-      content: `Successfully awarded MVP to ${targetUser.username} for ${event.name}! They received a 50 RP bonus.`, 
-      ephemeral: true 
-    });
+    const embed = buildConfirmationEmbed(
+      'MVP Awarded Successfully',
+      `Successfully awarded MVP to ${targetUser.username} for ${tournament.name}!`,
+      [
+        { name: 'Player', value: `${player.gamertag}`, inline: true },
+        { name: 'Tournament', value: tournament.name, inline: true },
+        { name: 'RP Bonus', value: '+50 RP', inline: true },
+        { name: 'New RP', value: `${(currentRp + 50).toLocaleString()}`, inline: true }
+      ],
+      0x2ECC71 // Green for success
+    );
+    
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };

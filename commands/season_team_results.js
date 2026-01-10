@@ -6,6 +6,7 @@ const {
   TextInputStyle,
 } = require('discord.js');
 const supabase = require('../supabase/client');
+const { buildStandingsEmbed } = require('../utils/embedHelpers');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -92,34 +93,18 @@ module.exports = {
       return submitted.editReply({ content: 'No standings found for that season.', ephemeral: true });
     }
 
-    const header = standings[0];
-    const headerLine = `**${header.league_name || 'League'} S${header.season_number || '?'} Standings**`;
-
-    const bodyLines = standings.map((row, idx) => {
-      const rank = row.final_placement || idx + 1;
-      return `#${rank} ${row.team_name} — ${row.wins}-${row.losses} (${row.win_percentage ?? 'N/A'}) | PF: ${row.points_for ?? 0} | PA: ${row.points_against ?? 0}`;
-    });
-
-    // Paginate every 10 records
-    const pageCount = Math.ceil(bodyLines.length / 10);
+    const pageCount = Math.ceil(standings.length / 10);
+    
+    // Send paginated embeds
     for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-      const slice = bodyLines.slice(pageIndex * 10, pageIndex * 10 + 10);
-      const content = [
-        headerLine,
-        pageCount > 1 ? `Page ${pageIndex + 1}/${pageCount}` : null,
-        ...slice,
-      ]
-        .filter(Boolean)
-        .join('\n');
-
+      const embed = buildStandingsEmbed(standings, seasonMatch.record, pageIndex + 1, pageCount);
+      
       if (pageIndex === 0) {
-        await submitted.editReply({ content, ephemeral: true });
+        await submitted.editReply({ embeds: [embed], ephemeral: true });
       } else {
-        await submitted.followUp({ content, ephemeral: true });
+        await submitted.followUp({ embeds: [embed], ephemeral: true });
       }
     }
-
-    return;
   },
 };
 

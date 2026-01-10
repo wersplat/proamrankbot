@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const supabase = require('../supabase/client');
+const { buildRankEmbed } = require('../utils/embedHelpers');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -9,10 +10,13 @@ module.exports = {
   async execute(interaction) {
     const discordId = interaction.user.id;
 
-    // Get player data
+    // Get player data with team info
     const { data: player, error: playerError } = await supabase
       .from('players')
-      .select('*')
+      .select(`
+        *,
+        teams:teams!players_current_team_id_fkey(name, logo_url)
+      `)
       .eq('discord_id', discordId)
       .single();
 
@@ -25,47 +29,24 @@ module.exports = {
       return interaction.reply({ content: 'You are not registered in the system. Use /register to sign up!', ephemeral: true });
     }
 
-    // Get player's global rank
-    const { count: totalPlayers, error: countError } = await supabase
+    // Optimized ranking: Get ordered list and find index
+    const rpValue = player.player_rp || 0;
+    const { data: allPlayers, error: rankError } = await supabase
       .from('players')
-      .select('*', { count: 'exact', head: true });
-
-    if (countError) {
-      console.error('Error counting players:', countError);
-      return interaction.reply({ content: 'Error fetching ranking data.', ephemeral: true });
-    }
-
-    // Get players with higher RP to determine rank
-    const { count: higherRankedPlayers, error: rankError } = await supabase
-      .from('players')
-      .select('*', { count: 'exact', head: true })
-      .gt('rp', player.rp);
+      .select('id, player_rp')
+      .order('player_rp', { ascending: false });
 
     if (rankError) {
       console.error('Error calculating rank:', rankError);
       return interaction.reply({ content: 'Error calculating rank.', ephemeral: true });
     }
 
-    const globalRank = higherRankedPlayers + 1;
-    const rankPercentile = ((totalPlayers - globalRank + 1) / totalPlayers * 100).toFixed(1);
+    const totalPlayers = allPlayers.length;
+    const playerIndex = allPlayers.findIndex(p => p.id === player.id);
+    const globalRank = playerIndex >= 0 ? playerIndex + 1 : totalPlayers;
 
-    // Determine draft tier based on RP
-    let draftTier;
-    if (player.rp >= 1500) {
-      draftTier = 'S-Tier';
-    } else if (player.rp >= 1300) {
-      draftTier = 'A-Tier';
-    } else if (player.rp >= 1100) {
-      draftTier = 'B-Tier';
-    } else if (player.rp >= 900) {
-      draftTier = 'C-Tier';
-    } else {
-      draftTier = 'D-Tier';
-    }
-
-    return interaction.reply({ 
-      content: `**Your Rank Details:**\n\n**Gamertag:** ${player.gamertag}\n**RP:** ${player.rp}\n**Global Rank:** #${globalRank} of ${totalPlayers} (${rankPercentile}th percentile)\n**Draft Tier:** ${draftTier}\n**Draft Rating:** ${player.draft_rating}`, 
-      ephemeral: true 
-    });
+    // Build and send embed
+    const embed = buildRankEmbed(player, globalRank, totalPlayers, player.teams);
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };
