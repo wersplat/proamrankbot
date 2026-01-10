@@ -46,7 +46,7 @@ async function updatePlayerRoles(player) {
   // For now, we'll just log what roles should be assigned
   
   // Get player's draft tier role
-  const tier = getDraftTier(player.rp);
+  const tier = getDraftTier(player.player_rp ?? 0);
   const tierRole = getRoleForTier(tier);
   
   // Get player's team role

@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const supabase = require('../../supabase/client');
 const supabaseService = require('../../supabase/serviceClient');
-const { findSimilarGamertags } = require('../../utils/fuzzyMatch');
+const { searchPlayer, checkExistingDiscordLink } = require('../../utils/playerSearch');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -57,29 +57,31 @@ async function handleModalSubmit(interaction) {
     return;
   }
 
-  const searchTag = gamertag.trim().toLowerCase();
+  const searchTag = gamertag.trim();
 
-  // First try exact match on gamertag
-  let { data: player, error } = await supabase
-    .from('players')
-    .select('id, gamertag, alternate_gamertag, discord_id, player_rank_score, player_rp, rp')
-    .eq('gamertag', searchTag)
-    .maybeSingle();
-
-  // If not found, try alternate_gamertag
-  if (!player && !error) {
-    const { data: altPlayer, error: altError } = await supabase
-      .from('players')
-      .select('id, gamertag, alternate_gamertag, discord_id, player_rank_score, player_rp, rp')
-      .eq('alternate_gamertag', searchTag)
-      .maybeSingle();
-    
-    player = altPlayer;
-    error = altError;
+  // Check if Discord user already has a linked profile
+  const { player: existingLink, error: existingError } = await checkExistingDiscordLink(interaction.user.id);
+  
+  if (existingError) {
+    console.error('Error checking existing Discord link:', existingError);
+    // Continue anyway - this is not a blocking error
+  } else if (existingLink) {
+    await interaction.reply({
+      content: `❌ Your Discord account is already linked to **${existingLink.gamertag}**.\n\nIf you want to link a different profile, please unlink your current profile first using \`/unlink-profile\` (admin only) or contact an admin.`,
+      ephemeral: true
+    });
+    return;
   }
 
+  // Search for player using unified search utility
+  const { player, suggestions, error } = await searchPlayer(searchTag, {
+    useFuzzy: true,
+    fuzzyThreshold: 0.3,
+    fuzzyLimit: 5
+  });
+
   if (error) {
-    console.error('Supabase error:', error);
+    console.error('Player search error:', error);
     await interaction.reply({
       content: '❌ Database error. Please try again later.',
       ephemeral: true
@@ -88,23 +90,14 @@ async function handleModalSubmit(interaction) {
   }
 
   if (!player) {
-    // Try fuzzy matching - search for similar gamertags
-    const { data: allPlayers } = await supabase
-      .from('players')
-      .select('gamertag, alternate_gamertag')
-      .limit(1000);
-
-    if (allPlayers && allPlayers.length > 0) {
-      const suggestions = findSimilarGamertags(searchTag, allPlayers);
-      
-      if (suggestions.length > 0) {
-        const suggestionsText = suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n');
-        await interaction.reply({
-          content: `❌ No exact match found for "${gamertag}".\n\n**Did you mean one of these?**\n${suggestionsText}`,
-          ephemeral: true
-        });
-        return;
-      }
+    // No exact match found - show fuzzy suggestions if available
+    if (suggestions && suggestions.length > 0) {
+      const suggestionsText = suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n');
+      await interaction.reply({
+        content: `❌ No exact match found for "${gamertag}".\n\n**Did you mean one of these?**\n${suggestionsText}`,
+        ephemeral: true
+      });
+      return;
     }
 
     await interaction.reply({
@@ -114,10 +107,11 @@ async function handleModalSubmit(interaction) {
     return;
   }
 
+  // Check if player is already linked to a different Discord account
   if (player.discord_id && player.discord_id !== interaction.user.id) {
     console.log(`Link conflict: Player ${player.gamertag} is linked to ${player.discord_id}, user tried to link with ${interaction.user.id}`);
     await interaction.reply({
-      content: `❌ This profile is already linked to another Discord account.\n\n**Currently linked to:** ${player.discord_id}\n**Your Discord ID:** ${interaction.user.id}\n\nIf this is your account, contact an admin to unlink it.`,
+      content: `❌ This profile is already linked to another Discord account.\n\n**Currently linked to:** <@${player.discord_id}>\n**Your Discord ID:** <@${interaction.user.id}>\n\nIf this is your account, contact an admin to unlink it.`,
       ephemeral: true
     });
     return;
@@ -142,7 +136,7 @@ async function handleModalSubmit(interaction) {
   }
 
   const rankScore = player.player_rank_score ?? 'N/A';
-  const rp = player.player_rp ?? player.rp ?? 'N/A';
+  const rp = player.player_rp ?? 'N/A';
 
   const successEmbed = new EmbedBuilder()
     .setTitle('✅ Profile Linked Successfully!')
@@ -185,7 +179,7 @@ async function createProfileEmbed(player) {
     .addFields(
       {
         name: '📊 Stats',
-        value: `**Rank Score:** ${player.player_rank_score ?? player.rank_score ?? 'N/A'}\n**RP:** ${player.player_rp ?? player.rp ?? 'N/A'}`,
+        value: `**Rank Score:** ${player.player_rank_score ?? 'N/A'}\n**RP:** ${player.player_rp ?? 'N/A'}`,
         inline: true
       },
       {
@@ -211,7 +205,7 @@ async function createProfileEmbed(player) {
 async function handleViewProfile(interaction, playerId) {
   const { data: player, error } = await supabase
     .from('players')
-    .select('id, gamertag, player_rank_score, player_rp, rp, position, currentTeamName, current_team_name')
+    .select('id, gamertag, player_rank_score, player_rp, position, currentTeamName, current_team_name')
     .eq('id', playerId)
     .maybeSingle();
 
@@ -240,7 +234,7 @@ async function handleViewProfile(interaction, playerId) {
     .addFields(
       {
         name: '📊 Stats',
-        value: `**Rank Score:** ${player.player_rank_score ?? 'N/A'}\n**RP:** ${player.player_rp ?? player.rp ?? 'N/A'}`,
+        value: `**Rank Score:** ${player.player_rank_score ?? 'N/A'}\n**RP:** ${player.player_rp ?? 'N/A'}`,
         inline: true
       },
       {

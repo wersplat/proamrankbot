@@ -17,7 +17,7 @@ module.exports = {
     
     const { data: players } = await supabase
       .from('players')
-      .select('id, gamertag, alternate_gamertag, player_rank_score, player_rp, rp, position, currentTeamName, current_team_name, discord_id')
+      .select('id, gamertag, alternate_gamertag, player_rank_score, player_rp, position, currentTeamName, current_team_name, discord_id')
       .or(`gamertag.ilike.%${gamertag}%,alternate_gamertag.ilike.%${gamertag}%`)
       .limit(10);
 
@@ -73,7 +73,7 @@ function createSearchEmbed(results, query) {
         fields.push(`**Rank Score:** ${rankScore.toFixed(0)}`);
       }
       
-      const rp = player.player_rp ?? player.rp;
+      const rp = player.player_rp;
       if (rp !== null && rp !== undefined) {
         fields.push(`**RP:** ${rp.toFixed(0)}`);
       }
