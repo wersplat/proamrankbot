@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "deploy:commands": "node deploy-commands.js"
+    "deploy:commands": "node deploy-commands.js",
+    "clear:commands": "node clear-commands.js"
   },
   "keywords": [
     "discord",
